@@ -2,6 +2,7 @@ import type { Context as HonoContext } from 'hono';
 import { getUserByAccessToken } from '../../db';
 import type { User } from '../../db/schema';
 import { createChildLogger } from '../../lib/logger';
+import { loadSecureSession } from '../../lib/secure-session';
 
 const logger = createChildLogger('trpc-context');
 
@@ -11,7 +12,10 @@ export interface TrpcContext extends Record<string, unknown> {
 }
 
 export async function createContext(c: HonoContext): Promise<TrpcContext> {
-  const accessToken = c.req.header('x-access-token') || null;
+  void c;
+
+  const secureSession = loadSecureSession();
+  const accessToken = secureSession.accessToken || null;
 
   let user: User | null = null;
 

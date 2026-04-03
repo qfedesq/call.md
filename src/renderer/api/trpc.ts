@@ -21,21 +21,13 @@ async function getApiPort(): Promise<number> {
   return DEFAULT_API_PORT;
 }
 
-export function createTrpcClient(getAccessToken: () => string | null, port?: number) {
+export function createTrpcClient(port?: number) {
   const apiPort = port || cachedPort || DEFAULT_API_PORT;
 
   return trpc.createClient({
     links: [
       httpBatchLink({
-        url: `http://localhost:${apiPort}/api/trpc`,
-        headers() {
-          const token = getAccessToken();
-          return token
-            ? {
-                'x-access-token': token,
-              }
-            : {};
-        },
+        url: `http://127.0.0.1:${apiPort}/api/trpc`,
       }),
     ],
   });

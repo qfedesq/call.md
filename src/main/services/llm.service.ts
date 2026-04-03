@@ -13,7 +13,8 @@ import type {
   ChatCompletionAssistantMessageParam,
 } from 'openai/resources/chat/completions';
 import { logger } from '../lib/logger';
-import { loadAppConfig, loadRuntimeConfig } from '../lib/config';
+import { loadRuntimeConfig } from '../lib/config';
+import { loadSecureSession } from '../lib/secure-session';
 
 const log = logger.child({ module: 'llm-service' });
 
@@ -90,11 +91,11 @@ export class LLMService {
   private static instance: LLMService | null = null;
 
   constructor(config?: Partial<LLMConfig>) {
-    const appConfig = loadAppConfig();
+    const secureSession = loadSecureSession();
     const runtimeConfig = loadRuntimeConfig();
 
     this.config = {
-      apiKey: config?.apiKey || appConfig.apiKey || '',
+      apiKey: config?.apiKey || secureSession.apiKey || '',
       apiBase: config?.apiBase || runtimeConfig.apiUrl || 'https://api.videodb.io',
       model: config?.model || 'ultra',
       maxTokens: config?.maxTokens || 4096,

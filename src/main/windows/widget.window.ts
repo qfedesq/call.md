@@ -89,7 +89,10 @@ export function createWidgetWindow(): BrowserWindow {
       preload: path.join(__dirname, '..', '..', 'preload', 'widget.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      safeDialogs: true,
     },
   });
 

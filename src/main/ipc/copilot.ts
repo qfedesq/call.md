@@ -7,6 +7,8 @@
 
 import { ipcMain, BrowserWindow } from 'electron';
 import { createChildLogger } from '../lib/logger';
+import { loadSecureSession } from '../lib/secure-session';
+import { getUserByAccessToken } from '../db';
 import {
   getMeetingCopilot,
   type CopilotConfig,
@@ -73,8 +75,19 @@ export function setupCopilotHandlers(): void {
   /**
    * Initialize the copilot with API key
    */
-  ipcMain.handle('copilot:initialize', async (_event, apiKey: string) => {
+  ipcMain.handle('copilot:initialize', async () => {
     try {
+      const secureSession = loadSecureSession();
+      const apiKey =
+        secureSession.apiKey ||
+        (secureSession.accessToken
+          ? getUserByAccessToken(secureSession.accessToken)?.apiKey
+          : undefined);
+
+      if (!apiKey) {
+        return { success: false, error: 'No API key is configured for the current session' };
+      }
+
       copilot.initialize(apiKey);
       return { success: true };
     } catch (error) {

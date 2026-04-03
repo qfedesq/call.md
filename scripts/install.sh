@@ -2,7 +2,9 @@
 set -e
 
 # Call.md Installer
-# Usage: curl -fsSL https://artifacts.videodb.io/call-md/install | bash
+# Usage:
+#   curl -fsSLO https://artifacts.videodb.io/call-md/install
+#   bash install
 
 APP_NAME="Call.md"
 APP_DIR="/Applications/${APP_NAME}.app"
@@ -32,6 +34,10 @@ if ! command -v curl &>/dev/null; then
   error "curl is required but not found."
 fi
 
+if ! command -v shasum &>/dev/null; then
+  error "shasum is required but not found."
+fi
+
 # --- Detect architecture ---
 
 ARCH="$(uname -m)"
@@ -42,6 +48,7 @@ case "$ARCH" in
 esac
 
 DMG_URL="${BASE_URL}/${DMG_FILE}"
+SHA_URL="${DMG_URL}.sha256"
 
 echo ""
 printf "${BOLD}  Call.md Installer${NC}\n"
@@ -67,8 +74,13 @@ cleanup() {
 trap cleanup EXIT
 
 curl -fSL --progress-bar "$DMG_URL" -o "$TMP_DMG" || error "Failed to download $DMG_URL"
+curl -fSL --progress-bar "$SHA_URL" -o "${TMP_DMG}.sha256" || error "Failed to download checksum from $SHA_URL"
 
 success "Download complete."
+
+info "Verifying checksum..."
+(cd "$TMP_DIR" && shasum -a 256 -c "$(basename "${TMP_DMG}.sha256")") || error "Checksum verification failed."
+success "Checksum verified."
 
 # --- Mount DMG ---
 
@@ -105,10 +117,13 @@ fi
 info "Installing to /Applications..."
 cp -R "$SOURCE_APP" "$APP_DIR" || error "Failed to copy app to /Applications. You may need to run with sudo."
 
-# --- Remove quarantine ---
+# --- Verify app trust chain ---
 
-info "Removing quarantine attribute..."
-xattr -cr "$APP_DIR" 2>/dev/null || true
+if command -v spctl &>/dev/null; then
+  info "Verifying Gatekeeper signature..."
+  spctl -a -vv --type exec "$APP_DIR" >/dev/null 2>&1 || error "Gatekeeper verification failed. Installation aborted."
+  success "Gatekeeper verification passed."
+fi
 
 # --- Cleanup ---
 

@@ -2,7 +2,7 @@ import fixPath from 'fix-path';
 
 fixPath();
 
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, shell } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { initDatabase, closeDatabase, getUserByAccessToken, updateUser } from './db';
@@ -28,12 +28,11 @@ import {
   getMCPAuthService,
 } from './services/mcp';
 import {
-  loadAppConfig,
   loadRuntimeConfig,
   loadAuthConfig,
   deleteAuthConfig,
-  saveAppConfig,
 } from './lib/config';
+import { loadSecureSession } from './lib/secure-session';
 import { logger } from './lib/logger';
 import { applyVideoDBPatches } from './lib/videodb-patch';
 import { getLockFilePath } from './lib/paths';
@@ -141,8 +140,29 @@ async function createWindow(): Promise<void> {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      safeDialogs: true,
     },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const currentUrl = mainWindow?.webContents.getURL();
+
+    try {
+      if (!currentUrl || new URL(url).origin !== new URL(currentUrl).origin) {
+        event.preventDefault();
+        void shell.openExternal(url);
+      }
+    } catch {
+      event.preventDefault();
+    }
   });
 
   setMainWindow(mainWindow);
@@ -242,7 +262,7 @@ async function autoRegister(): Promise<void> {
   try {
     const runtimeConfig = loadRuntimeConfig();
     const response = await fetch(
-      `http://localhost:${runtimeConfig.apiPort}/api/trpc/auth.register`,
+      `http://127.0.0.1:${runtimeConfig.apiPort}/api/trpc/auth.register`,
       {
         method: 'POST',
         headers: {
@@ -262,18 +282,12 @@ async function autoRegister(): Promise<void> {
     };
 
     if (result.result?.data?.json?.success) {
-      const { accessToken, name } = result.result.data.json as { accessToken: string; name: string };
-
-      saveAppConfig({
-        accessToken,
-        userName: name,
-        apiKey: authConfig.apiKey,
-      });
+      const { name } = result.result.data.json as { name: string };
 
       logger.info({ name }, 'Auto-registration successful');
 
       if (mainWindow) {
-        sendToRenderer('auth-success', { name, accessToken });
+        sendToRenderer('auth-success', { name });
       }
     } else {
       logger.error({ error: result.result?.data?.json?.error }, 'Auto-registration failed');
@@ -291,16 +305,16 @@ async function autoRegister(): Promise<void> {
  * if VideoDB has already completed the export.
  */
 async function recoverPendingSessions(): Promise<void> {
-  const appConfig = loadAppConfig();
+  const secureSession = loadSecureSession();
   const runtimeConfig = loadRuntimeConfig();
 
   // Try to get API key and collection ID from app config first
-  let apiKey = appConfig.apiKey;
+  let apiKey = secureSession.apiKey;
   let collectionId: string | undefined;
 
   // If not in config, look up the user in the database using the access token
-  if (!apiKey && appConfig.accessToken) {
-    const user = getUserByAccessToken(appConfig.accessToken);
+  if (!apiKey && secureSession.accessToken) {
+    const user = getUserByAccessToken(secureSession.accessToken);
     if (user) {
       apiKey = user.apiKey;
       collectionId = user.collectionId || undefined;
@@ -341,15 +355,15 @@ async function recoverPendingSessions(): Promise<void> {
  * the collection and update their record.
  */
 async function migrateExistingUserCollection(): Promise<void> {
-  const appConfig = loadAppConfig();
+  const secureSession = loadSecureSession();
   const runtimeConfig = loadRuntimeConfig();
 
-  if (!appConfig.accessToken) {
+  if (!secureSession.accessToken) {
     logger.debug('No access token, skipping collection migration');
     return;
   }
 
-  const user = getUserByAccessToken(appConfig.accessToken);
+  const user = getUserByAccessToken(secureSession.accessToken);
   if (!user) {
     logger.debug('User not found, skipping collection migration');
     return;

@@ -34,17 +34,17 @@ export function useCopilot() {
     reset,
   } = useCopilotStore();
 
-  const { apiKey } = useConfigStore();
+  const { authenticated, apiKeyConfigured } = useConfigStore();
   const unsubscribersRef = useRef<Array<() => void>>([]);
 
   /**
    * Initialize copilot with API key
    */
   const initialize = useCallback(async () => {
-    if (!apiKey || isInitialized) return;
+    if (!authenticated || !apiKeyConfigured || isInitialized) return;
 
     try {
-      const result = await window.electronAPI.copilot.initialize(apiKey);
+      const result = await window.electronAPI.copilot.initialize();
       if (result.success) {
         setInitialized(true);
       } else {
@@ -53,7 +53,7 @@ export function useCopilot() {
     } catch (error) {
       console.error('Error initializing copilot:', error);
     }
-  }, [apiKey, isInitialized, setInitialized]);
+  }, [authenticated, apiKeyConfigured, isInitialized, setInitialized]);
 
   /**
    * Start copilot for a call
@@ -169,10 +169,10 @@ export function useCopilot() {
    * Initialize on mount if API key is available
    */
   useEffect(() => {
-    if (apiKey && !isInitialized) {
+    if (authenticated && apiKeyConfigured && !isInitialized) {
       initialize();
     }
-  }, [apiKey, isInitialized, initialize]);
+  }, [authenticated, apiKeyConfigured, isInitialized, initialize]);
 
   return {
     // State

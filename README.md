@@ -44,7 +44,8 @@ https://github.com/user-attachments/assets/94470e99-c0f6-4e35-9d03-b28efa362b3b
 
 **macOS** (Apple Silicon & Intel):
 ```bash
-curl -fsSL https://artifacts.videodb.io/call.md/install | bash
+curl -fsSLO https://artifacts.videodb.io/call.md/install
+bash install
 ```
 
 <p>
@@ -55,6 +56,7 @@ After installation:
 1. Launch Call.md from Applications or Spotlight
 2. Grant system permissions when prompted (Microphone and Screen Recording required)
 3. Register with your VideoDB API key ([get one free](https://console.videodb.io))
+4. If you use Google Calendar, provide your own OAuth client via `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` or `CALL_MD_GOOGLE_OAUTH_PATH`
 
 ---
 
@@ -131,7 +133,8 @@ For development: Node.js 18+ and npm 10+
 
 1. **Install:**
    ```bash
-   curl -fsSL https://artifacts.videodb.io/call.md/install | bash
+   curl -fsSLO https://artifacts.videodb.io/call.md/install
+   bash install
    ```
 
 2. **Launch** the app and enter your VideoDB API key ([get one free](https://console.videodb.io))

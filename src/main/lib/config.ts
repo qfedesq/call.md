@@ -4,6 +4,7 @@ import fs from 'fs';
 import type { AppConfig, RuntimeConfig } from '../../shared/schemas/config.schema';
 import type { GoogleTokens, GoogleOAuthConfig } from '../../shared/types/calendar.types';
 import { logger } from './logger';
+import { updateSecureSession } from './secure-session';
 
 const CONFIG_FILENAME = 'config.json';
 const RUNTIME_FILENAME = 'runtime.json';
@@ -37,7 +38,23 @@ export function loadAppConfig(): AppConfig {
   try {
     if (fs.existsSync(configPath)) {
       const data = fs.readFileSync(configPath, 'utf-8');
-      return JSON.parse(data) as AppConfig;
+      const parsed = JSON.parse(data) as AppConfig & {
+        accessToken?: string;
+        apiKey?: string;
+      };
+
+      const { accessToken, apiKey, ...safeConfig } = parsed;
+
+      if (accessToken || apiKey) {
+        updateSecureSession({
+          accessToken,
+          apiKey,
+        });
+        fs.writeFileSync(configPath, JSON.stringify(safeConfig, null, 2));
+        logger.warn({ configPath }, 'Migrated legacy secrets out of app config');
+      }
+
+      return safeConfig as AppConfig;
     }
   } catch (error) {
     logger.error({ error, configPath }, 'Failed to load app config');
@@ -52,7 +69,12 @@ export function saveAppConfig(config: AppConfig): void {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+    const { accessToken: _accessToken, apiKey: _apiKey, ...safeConfig } = (config || {}) as AppConfig & {
+      accessToken?: string;
+      apiKey?: string;
+    };
+
+    fs.writeFileSync(configPath, JSON.stringify(safeConfig, null, 2));
     logger.info({ configPath }, 'App config saved');
   } catch (error) {
     logger.error({ error, configPath }, 'Failed to save app config');
@@ -120,6 +142,16 @@ export function clearAppConfig(): void {
 // ============================================================================
 
 export function getGoogleOAuthConfigPath(): string {
+  const overridePath = process.env.CALL_MD_GOOGLE_OAUTH_PATH;
+  if (overridePath) {
+    return overridePath;
+  }
+
+  const userOverridePath = path.join(app.getPath('userData'), GOOGLE_OAUTH_FILENAME);
+  if (fs.existsSync(userOverridePath)) {
+    return userOverridePath;
+  }
+
   // Google OAuth config is bundled with the app in resources/
   if (app.isPackaged) {
     return path.join(process.resourcesPath, 'resources', GOOGLE_OAUTH_FILENAME);
@@ -128,11 +160,52 @@ export function getGoogleOAuthConfigPath(): string {
 }
 
 export function loadGoogleOAuthConfig(): GoogleOAuthConfig | null {
+  const envClientId = process.env.GOOGLE_CLIENT_ID;
+  const envClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (envClientId && envClientSecret) {
+    return {
+      clientId: envClientId,
+      clientSecret: envClientSecret,
+      scopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      tokenUri: 'https://oauth2.googleapis.com/token',
+      authUri: 'https://accounts.google.com/o/oauth2/v2/auth',
+    };
+  }
+
+  const inlineConfig = process.env.CALL_MD_GOOGLE_OAUTH_JSON;
+  if (inlineConfig) {
+    try {
+      const parsed = JSON.parse(inlineConfig) as GoogleOAuthConfig;
+      if (
+        parsed.clientId &&
+        parsed.clientSecret &&
+        !parsed.clientId.startsWith('REPLACE_') &&
+        !parsed.clientSecret.startsWith('REPLACE_')
+      ) {
+        return parsed;
+      }
+    } catch (error) {
+      logger.error({ error }, 'Failed to parse inline Google OAuth config');
+    }
+  }
+
   const configPath = getGoogleOAuthConfigPath();
   try {
     if (fs.existsSync(configPath)) {
       const data = fs.readFileSync(configPath, 'utf-8');
-      return JSON.parse(data) as GoogleOAuthConfig;
+      const parsed = JSON.parse(data) as GoogleOAuthConfig;
+
+      if (
+        parsed.clientId &&
+        parsed.clientSecret &&
+        !parsed.clientId.startsWith('REPLACE_') &&
+        !parsed.clientSecret.startsWith('REPLACE_')
+      ) {
+        return parsed;
+      }
+
+      logger.warn({ configPath }, 'Google OAuth config contains placeholders; ignoring bundled secret-less config');
+      return null;
     }
     logger.warn({ configPath }, 'Google OAuth config not found');
   } catch (error) {

@@ -13,10 +13,15 @@ import { createChildLogger } from '../lib/logger';
 import { updateWidgetLiveAssist } from './widget';
 import type { LiveInsightsEvent } from '../../shared/types/live-assist.types';
 import type { MCPDisplayResult } from '../../shared/types/mcp.types';
+import { getSetting } from '../db';
 
 const logger = createChildLogger('ipc-live-assist');
 
 let mainWindow: BrowserWindow | null = null;
+
+function isMCPAutoInferenceEnabled(): boolean {
+  return getSetting('mcp.autoInferenceEnabled')?.value === 'true';
+}
 
 function sendToRenderer(channel: string, data: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -29,9 +34,10 @@ export function setLiveAssistWindow(window: BrowserWindow): void {
 }
 
 export function setupLiveAssistHandlers(): void {
-  // Start live assist (also starts MCP inference)
+  // Start live assist (MCP inference is opt-in and disabled by default)
   ipcMain.handle('live-assist:start', async (_event, context?: MeetingContext) => {
-    logger.info({ hasContext: !!context }, 'Starting live assist and MCP inference');
+    const enableMcpInference = isMCPAutoInferenceEnabled();
+    logger.info({ hasContext: !!context, enableMcpInference }, 'Starting live assist');
 
     // Start Live Assist service
     const liveAssistService = getLiveAssistService();
@@ -47,14 +53,15 @@ export function setupLiveAssistHandlers(): void {
     });
     liveAssistService.start(context);
 
-    // Start MCP Inference service
-    const mcpInferenceService = getMCPInferenceService();
-    mcpInferenceService.removeAllListeners('result');
-    mcpInferenceService.on('result', (result: MCPDisplayResult) => {
-      logger.info({ resultId: result.id }, 'Sending MCP inference result to renderer');
-      sendToRenderer('mcp:result', { result });
-    });
-    mcpInferenceService.start();
+    if (enableMcpInference) {
+      const mcpInferenceService = getMCPInferenceService();
+      mcpInferenceService.removeAllListeners('result');
+      mcpInferenceService.on('result', (result: MCPDisplayResult) => {
+        logger.info({ resultId: result.id }, 'Sending MCP inference result to renderer');
+        sendToRenderer('mcp:result', { result });
+      });
+      mcpInferenceService.start();
+    }
 
     return { success: true };
   });
@@ -78,8 +85,10 @@ export function setupLiveAssistHandlers(): void {
     const liveAssistService = getLiveAssistService();
     liveAssistService.addTranscript(text, source);
 
-    const mcpInferenceService = getMCPInferenceService();
-    mcpInferenceService.addTranscript(text, source);
+    if (isMCPAutoInferenceEnabled()) {
+      const mcpInferenceService = getMCPInferenceService();
+      mcpInferenceService.addTranscript(text, source);
+    }
 
     return { success: true };
   });

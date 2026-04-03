@@ -5,7 +5,8 @@ import { RegisterInputSchema, RegisterOutputSchema } from '../../../../shared/sc
 import { createUser, getUserByAccessToken } from '../../../db';
 import { createVideoDBService } from '../../../services/videodb.service';
 import { createChildLogger } from '../../../lib/logger';
-import { loadRuntimeConfig } from '../../../lib/config';
+import { loadAppConfig, loadRuntimeConfig, saveAppConfig } from '../../../lib/config';
+import { saveSecureSession } from '../../../lib/secure-session';
 
 const logger = createChildLogger('auth-procedure');
 
@@ -67,11 +68,24 @@ export const authRouter = router({
           collectionId,
         });
 
+        if (!user) {
+          throw new Error('Failed to create user record');
+        }
+
         logger.info({ userId: user.id, name, collectionId }, 'User registered successfully');
+
+        saveSecureSession({
+          accessToken,
+          apiKey,
+        });
+
+        saveAppConfig({
+          ...loadAppConfig(),
+          userName: user.name,
+        });
 
         return {
           success: true,
-          accessToken: user.accessToken,
           name: user.name,
         };
       } catch (error) {

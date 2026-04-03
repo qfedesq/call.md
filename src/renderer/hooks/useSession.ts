@@ -61,10 +61,9 @@ export function useSession() {
       return;
     }
 
-    const accessToken = configStore.accessToken;
     const apiUrl = configStore.apiUrl;
 
-    if (!accessToken) {
+    if (!configStore.isAuthenticated()) {
       console.log('[useSession] Error: Not authenticated');
       sessionStore.setError('Not authenticated. Please log in first.');
       return;
@@ -109,7 +108,6 @@ export function useSession() {
           streams: streamsConfig,
         },
         sessionToken,
-        accessToken,
         apiUrl: apiUrl || undefined,
         enableTranscription: transcriptionStore.enabled,
         // Always create screen WebSocket when screen is enabled - user controls indexing via toggle
@@ -167,6 +165,7 @@ export function useSession() {
       const errorMessage = error instanceof Error ? error.message : 'Failed to start recording';
 
       if (errorMessage.includes('logged in') || errorMessage.includes('UNAUTHORIZED')) {
+        await api.app.logout();
         configStore.clearAuth();
         sessionStore.setError('Session expired. Please log in again.');
       } else {

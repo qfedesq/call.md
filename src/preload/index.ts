@@ -109,7 +109,7 @@ export interface CopilotCallSummary {
 }
 
 export interface CopilotApi {
-  initialize: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
+  initialize: () => Promise<{ success: boolean; error?: string }>;
   startCall: (recordingId: number, sessionId: string) => Promise<{ success: boolean; error?: string }>;
   endCall: () => Promise<{ success: boolean; summary?: CopilotCallSummary; error?: string }>;
   sendTranscript: (channel: 'me' | 'them', data: { text: string; is_final: boolean; start: number; end: number }) => Promise<{ success: boolean; error?: string }>;
@@ -383,6 +383,7 @@ const api: IpcApi = {
     getSettings: () => ipcRenderer.invoke('get-settings'),
     getServerPort: () => ipcRenderer.invoke('get-server-port'),
     logout: () => ipcRenderer.invoke('logout'),
+    updateApiKey: (apiKey: string) => ipcRenderer.invoke('update-api-key', apiKey),
     openExternalLink: (url: string) => ipcRenderer.invoke('open-external-link', url),
     showNotification: (title: string, body: string) =>
       ipcRenderer.invoke('show-notification', title, body),
@@ -414,7 +415,7 @@ const api: IpcApi = {
 
   // Meeting Co-Pilot API
   copilot: {
-    initialize: (apiKey: string) => ipcRenderer.invoke('copilot:initialize', apiKey),
+    initialize: () => ipcRenderer.invoke('copilot:initialize'),
     startCall: (recordingId: number, sessionId: string) => ipcRenderer.invoke('copilot:start-call', recordingId, sessionId),
     endCall: () => ipcRenderer.invoke('copilot:end-call'),
     sendTranscript: (channel: 'me' | 'them', data: { text: string; is_final: boolean; start: number; end: number }) =>

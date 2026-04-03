@@ -7,8 +7,6 @@ import { App } from './App';
 import './styles/globals.css';
 
 function TrpcProvider({ children, port }: { children: React.ReactNode; port: number }) {
-  const configStore = useConfigStore();
-
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -21,9 +19,7 @@ function TrpcProvider({ children, port }: { children: React.ReactNode; port: num
       })
   );
 
-  const [trpcClient] = useState(() =>
-    createTrpcClient(() => useConfigStore.getState().accessToken, port)
-  );
+  const [trpcClient] = useState(() => createTrpcClient(port));
 
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
@@ -33,11 +29,36 @@ function TrpcProvider({ children, port }: { children: React.ReactNode; port: num
 }
 
 function Root() {
+  const hydrate = useConfigStore((state) => state.hydrate);
   const [port, setPort] = useState<number | null>(null);
 
   useEffect(() => {
-    getApiPort().then(setPort);
-  }, []);
+    let isCancelled = false;
+
+    const bootstrap = async () => {
+      try {
+        const [resolvedPort, settings] = await Promise.all([
+          getApiPort(),
+          window.electronAPI.app.getSettings(),
+        ]);
+
+        if (isCancelled) return;
+
+        hydrate(settings);
+        setPort(resolvedPort);
+      } catch {
+        if (!isCancelled) {
+          setPort(await getApiPort());
+        }
+      }
+    };
+
+    void bootstrap();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [hydrate]);
 
   if (port === null) {
     return (

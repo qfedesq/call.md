@@ -75,29 +75,37 @@ export const mcpServerTemplates: MCPServerTemplate[] = [
   },
 ];
 
+function getVisibleTemplates(): MCPServerTemplate[] {
+  const allowStdio = process.env.CALL_MD_ALLOW_STDIO_MCP === '1';
+  return allowStdio
+    ? mcpServerTemplates
+    : mcpServerTemplates.filter((template) => template.transport !== 'stdio');
+}
+
 /**
  * Get a template by ID
  */
 export function getMCPServerTemplate(id: string): MCPServerTemplate | undefined {
-  return mcpServerTemplates.find((t) => t.id === id);
+  return getVisibleTemplates().find((t) => t.id === id);
 }
 
 /**
  * Get all available templates
  */
 export function getAllMCPServerTemplates(): MCPServerTemplate[] {
-  return mcpServerTemplates;
+  return getVisibleTemplates();
 }
 
 /**
  * Get templates by category (based on template ID patterns)
  */
 export function getMCPServerTemplatesByCategory(): Record<string, MCPServerTemplate[]> {
+  const templates = getVisibleTemplates();
   return {
-    Documentation: mcpServerTemplates.filter((t) =>
+    Documentation: templates.filter((t) =>
       ['notion', 'coda'].includes(t.id)
     ),
-    CRM: mcpServerTemplates.filter((t) =>
+    CRM: templates.filter((t) =>
       ['hubspot'].includes(t.id)
     ),
   };

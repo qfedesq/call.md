@@ -7,6 +7,7 @@ import type { RecorderEvent, TranscriptEvent, VisualIndexEvent, StartRecordingPa
 import { setupSessionWebSocket, cleanupSessionWebSocket } from '../services/session-events.service';
 import { startExportPoller, stopExportPoller, stopAllExportPollers } from '../services/export-poller.service';
 import { createChildLogger } from '../lib/logger';
+import { loadSecureSession } from '../lib/secure-session';
 import { applyVideoDBPatches } from '../lib/videodb-patch';
 import { loadAppConfig, loadRuntimeConfig } from '../lib/config';
 import { getUserByAccessToken } from '../db';
@@ -488,11 +489,17 @@ export function setupCaptureHandlers(): void {
       sysAudioWsConnectionId?: string;
       screenWsConnectionId?: string;
     }> => {
-      const { config, sessionToken, accessToken, apiUrl, enableTranscription, enableVisualIndex } = params;
+      const { config, sessionToken, apiUrl, enableTranscription, enableVisualIndex } = params;
+      const secureSession = loadSecureSession();
+      const accessToken = secureSession.accessToken;
 
       logger.info({ sessionId: config.sessionId, enableTranscription }, 'Starting recording - IPC handler called');
 
       try {
+        if (!accessToken) {
+          throw new Error('Not authenticated');
+        }
+
         // Set up session WebSocket for capture_session events (informational logging)
         const sessionWsId = await setupSessionWebSocket(sessionToken, apiUrl);
         if (sessionWsId) {
@@ -635,7 +642,7 @@ export function setupCaptureHandlers(): void {
 
         // Get API key and collection ID from user record for export polling
         const user = getUserByAccessToken(accessToken);
-        currentApiKey = user?.apiKey || null;
+        currentApiKey = user?.apiKey || secureSession.apiKey || null;
         currentCollectionId = user?.collectionId || null;
 
         return {

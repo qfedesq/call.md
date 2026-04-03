@@ -61,8 +61,8 @@ export function AuthView() {
         apiKey: apiKey.trim(),
       });
 
-      if (result.success && result.accessToken) {
-        configStore.setAuth(result.accessToken, result.name || name, apiKey.trim());
+      if (result.success) {
+        configStore.setAuth(result.name || name, true);
         setName('');
         setApiKey('');
       } else {

@@ -9,7 +9,6 @@ import type { Workflow } from './workflow.types';
 export interface StartRecordingParams {
   config: CaptureConfig;
   sessionToken: string;
-  accessToken: string;
   apiUrl?: string;
   enableTranscription?: boolean;
   enableVisualIndex?: boolean;
@@ -219,13 +218,14 @@ export interface IpcApi {
   };
   app: {
     getSettings: () => Promise<{
-      accessToken?: string;
+      authenticated: boolean;
       userName?: string;
-      apiKey?: string;
       apiUrl?: string;
+      apiKeyConfigured: boolean;
     }>;
     getServerPort: () => Promise<number>;
     logout: () => Promise<void>;
+    updateApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
     openExternalLink: (url: string) => Promise<void>;
     showNotification: (title: string, body: string) => Promise<void>;
     openPlayerWindow: (url: string) => Promise<void>;
@@ -247,7 +247,7 @@ export interface IpcApi {
     authRequired: (callback: () => void) => () => void;
   };
   copilot: {
-    initialize: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
+    initialize: () => Promise<{ success: boolean; error?: string }>;
     startCall: (recordingId: number, sessionId: string) => Promise<{ success: boolean; error?: string }>;
     endCall: () => Promise<{ success: boolean; summary?: CopilotCallSummary; error?: string }>;
     sendTranscript: (channel: 'me' | 'them', data: { text: string; is_final: boolean; start: number; end: number }) => Promise<{ success: boolean; error?: string }>;

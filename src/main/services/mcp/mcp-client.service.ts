@@ -22,6 +22,10 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 
 const log = logger.child({ module: 'mcp-client' });
 
+function isStdioTransportAllowed(): boolean {
+  return process.env.CALL_MD_ALLOW_STDIO_MCP === '1';
+}
+
 export interface MCPClientEvents {
   'connected': { serverId: string; tools: MCPTool[] };
   'disconnected': { serverId: string; reason: string };
@@ -126,6 +130,10 @@ export class MCPClientService extends EventEmitter {
    * Connect via stdio transport
    */
   private async connectStdio(): Promise<void> {
+    if (!isStdioTransportAllowed()) {
+      throw new Error('Stdio MCP transport is disabled by default. Set CALL_MD_ALLOW_STDIO_MCP=1 to enable it.');
+    }
+
     if (!this.config.command) {
       throw new Error('Command is required for stdio transport');
     }

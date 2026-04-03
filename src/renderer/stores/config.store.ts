@@ -1,31 +1,63 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+interface RendererSettings {
+  authenticated: boolean;
+  userName?: string;
+  apiUrl?: string;
+  apiKeyConfigured: boolean;
+}
+
 interface ConfigState {
-  accessToken: string | null;
+  authenticated: boolean;
   userName: string | null;
-  apiKey: string | null;
+  apiKeyConfigured: boolean;
   apiUrl: string | null;
   onboardingComplete: boolean;
 
-  setAuth: (accessToken: string, userName: string, apiKey: string) => void;
-  setConfig: (config: Partial<ConfigState>) => void;
+  hydrate: (settings: RendererSettings) => void;
+  setAuth: (userName: string, apiKeyConfigured?: boolean) => void;
+  setApiKeyConfigured: (configured: boolean) => void;
+  setConfig: (
+    config: Partial<Pick<ConfigState, 'userName' | 'apiKeyConfigured' | 'apiUrl' | 'onboardingComplete'>>
+  ) => void;
   clearAuth: () => void;
   isAuthenticated: () => boolean;
   completeOnboarding: () => void;
 }
 
+const initialState = {
+  authenticated: false,
+  userName: null,
+  apiKeyConfigured: false,
+  apiUrl: null,
+  onboardingComplete: false,
+};
+
 export const useConfigStore = create<ConfigState>()(
   persist(
     (set, get) => ({
-      accessToken: null,
-      userName: null,
-      apiKey: null,
-      apiUrl: null,
-      onboardingComplete: false,
+      ...initialState,
 
-      setAuth: (accessToken, userName, apiKey) => {
-        set({ accessToken, userName, apiKey });
+      hydrate: (settings) => {
+        set({
+          authenticated: settings.authenticated,
+          userName: settings.userName ?? null,
+          apiKeyConfigured: settings.apiKeyConfigured,
+          apiUrl: settings.apiUrl ?? null,
+        });
+      },
+
+      setAuth: (userName, apiKeyConfigured = true) => {
+        set({
+          authenticated: true,
+          userName,
+          apiKeyConfigured,
+        });
+      },
+
+      setApiKeyConfigured: (apiKeyConfigured) => {
+        set({ apiKeyConfigured });
       },
 
       setConfig: (config) => {
@@ -34,15 +66,15 @@ export const useConfigStore = create<ConfigState>()(
 
       clearAuth: () => {
         set({
-          accessToken: null,
+          authenticated: false,
           userName: null,
-          apiKey: null,
+          apiKeyConfigured: false,
           onboardingComplete: false,
         });
       },
 
       isAuthenticated: () => {
-        return !!get().accessToken;
+        return get().authenticated;
       },
 
       completeOnboarding: () => {
@@ -51,10 +83,24 @@ export const useConfigStore = create<ConfigState>()(
     }),
     {
       name: 'call-md-config',
+      version: 2,
+      migrate: (persistedState) => {
+        const state = (persistedState || {}) as Partial<ConfigState> & {
+          apiKey?: string | null;
+        };
+
+        return {
+          ...initialState,
+          userName: state.userName ?? null,
+          apiUrl: state.apiUrl ?? null,
+          onboardingComplete: state.onboardingComplete ?? false,
+          apiKeyConfigured: state.apiKeyConfigured ?? Boolean(state.apiKey),
+        };
+      },
       partialize: (state) => ({
-        accessToken: state.accessToken,
         userName: state.userName,
-        apiKey: state.apiKey,
+        apiKeyConfigured: state.apiKeyConfigured,
+        apiUrl: state.apiUrl,
         onboardingComplete: state.onboardingComplete,
       }),
     }

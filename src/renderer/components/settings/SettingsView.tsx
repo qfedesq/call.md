@@ -8,9 +8,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Calendar,
-  Eye,
-  EyeOff,
-  Copy,
   Pencil,
   LogOut,
   Check,
@@ -152,11 +149,9 @@ function LogoutIcon() {
 // Account Panel Component
 function AccountPanel() {
   const configStore = useConfigStore();
-  const [showApiKey, setShowApiKey] = useState(false);
   const [isEditingApiKey, setIsEditingApiKey] = useState(false);
   const [newApiKey, setNewApiKey] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [copySuccess, setCopySuccess] = useState(false);
 
   // Calendar state
   const [calendarStatus, setCalendarStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
@@ -216,25 +211,15 @@ function AccountPanel() {
     }
   };
 
-  const maskApiKey = (key: string) => {
-    if (!key) return '';
-    if (key.length <= 8) return key;
-    return `${key.slice(0, 8)} •••••••`;
-  };
-
-  const handleCopyApiKey = async () => {
-    if (configStore.apiKey) {
-      await navigator.clipboard.writeText(configStore.apiKey);
-      setCopySuccess(true);
-      setTimeout(() => setCopySuccess(false), 2000);
-    }
-  };
-
   const handleSaveApiKey = async () => {
     if (!newApiKey.trim()) return;
     setIsSaving(true);
     try {
-      configStore.setConfig({ apiKey: newApiKey.trim() });
+      const result = await window.electronAPI.app.updateApiKey(newApiKey.trim());
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to save API key');
+      }
+      configStore.setApiKeyConfigured(true);
       setIsEditingApiKey(false);
       setNewApiKey('');
     } catch (err) {
@@ -249,7 +234,8 @@ function AccountPanel() {
     setNewApiKey('');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await window.electronAPI.app.logout();
     configStore.clearAuth();
   };
 
@@ -293,39 +279,17 @@ function AccountPanel() {
             </>
           ) : (
             <>
-              <span className="text-[14px] font-medium text-black font-mono">
-                {showApiKey
-                  ? configStore.apiKey || 'Not set'
-                  : maskApiKey(configStore.apiKey || '')}
+              <span className="text-[14px] font-medium text-black">
+                {configStore.apiKeyConfigured ? 'Stored securely in the desktop app' : 'Not configured'}
               </span>
-              <button
-                onClick={() => setShowApiKey(!showApiKey)}
-                className="p-[6px] bg-[#f0f0f5] border border-[#efefef] rounded-[8px] hover:bg-[#e8e8ed] transition-colors"
-                title={showApiKey ? 'Hide API key' : 'Show API key'}
-              >
-                {showApiKey ? (
-                  <EyeOff className="w-[16px] h-[16px] text-[#464646]" />
-                ) : (
-                  <Eye className="w-[16px] h-[16px] text-[#464646]" />
-                )}
-              </button>
-              <button
-                onClick={handleCopyApiKey}
-                className="p-[6px] bg-[#f0f0f5] border border-[#efefef] rounded-[8px] hover:bg-[#e8e8ed] transition-colors"
-                title={copySuccess ? 'Copied!' : 'Copy API key'}
-              >
-                {copySuccess ? (
-                  <Check className="w-[16px] h-[16px] text-[#059669]" />
-                ) : (
-                  <Copy className="w-[16px] h-[16px] text-[#464646]" />
-                )}
-              </button>
               <button
                 onClick={() => setIsEditingApiKey(true)}
                 className="flex items-center gap-[4px] px-[10px] py-[6px] bg-[#f0f0f5] border border-[#efefef] rounded-[8px] hover:bg-[#e8e8ed] transition-colors"
               >
                 <Pencil className="w-[16px] h-[16px] text-[#ff4000]" />
-                <span className="text-[13px] font-medium text-[#ff4000]">Change</span>
+                <span className="text-[13px] font-medium text-[#ff4000]">
+                  {configStore.apiKeyConfigured ? 'Replace' : 'Set'}
+                </span>
               </button>
             </>
           )}

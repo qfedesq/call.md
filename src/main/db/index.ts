@@ -1,11 +1,18 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { eq, desc, and, gte, lte } from 'drizzle-orm';
+import { eq, desc, and, gte, lte, or } from 'drizzle-orm';
 import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import * as schema from './schema';
 import { logger } from '../lib/logger';
+import {
+  hashAccessToken,
+  isHashedAccessToken,
+  isProtectedSecret,
+  protectSecret,
+  revealSecret,
+} from '../lib/secure-session';
 
 let db: ReturnType<typeof drizzle<typeof schema>> | null = null;
 let sqlite: Database.Database | null = null;
@@ -265,12 +272,14 @@ export function initDatabase(): ReturnType<typeof drizzle<typeof schema>> {
   ensureNudgesHistorySchema();
   ensureMCPServerColumns();
   ensureUserColumns();
+  migrateUserSecrets();
 
   seedDefaultCueCards();
 
   seedDefaultPlaybooks();
 
   seedDefaultSettings();
+  ensureDefaultSecuritySettings();
 
   logger.info('Database initialized successfully');
   return db;
@@ -378,6 +387,81 @@ function ensureUserColumns(): void {
   }
 }
 
+function migrateUserSecrets(): void {
+  const database = getDatabase();
+  const users = database.select().from(schema.users).all();
+
+  for (const user of users) {
+    const nextApiKey = isProtectedSecret(user.apiKey) ? user.apiKey : protectSecret(user.apiKey);
+    const nextAccessToken = isHashedAccessToken(user.accessToken)
+      ? user.accessToken
+      : hashAccessToken(user.accessToken);
+
+    if (nextApiKey !== user.apiKey || nextAccessToken !== user.accessToken) {
+      database
+        .update(schema.users)
+        .set({
+          apiKey: nextApiKey,
+          accessToken: nextAccessToken,
+        })
+        .where(eq(schema.users.id, user.id))
+        .run();
+    }
+  }
+}
+
+function hydrateUserSecrets(
+  user: schema.User | undefined,
+  rawAccessToken?: string
+): schema.User | undefined {
+  if (!user) {
+    return undefined;
+  }
+
+  const decryptedApiKey = revealSecret(user.apiKey);
+
+  return {
+    ...user,
+    apiKey: decryptedApiKey,
+    accessToken: rawAccessToken || user.accessToken,
+  };
+}
+
+function transformUserWrite<T extends Partial<schema.User> & { apiKey?: string; accessToken?: string }>(
+  data: T
+): T {
+  return {
+    ...data,
+    ...(data.apiKey ? { apiKey: protectSecret(data.apiKey) } : {}),
+    ...(data.accessToken ? { accessToken: hashAccessToken(data.accessToken) } : {}),
+  };
+}
+
+function ensureDefaultSecuritySettings(): void {
+  const database = getDatabase();
+  const defaults: schema.NewCopilotSetting[] = [
+    {
+      key: 'mcp.autoInferenceEnabled',
+      category: 'config',
+      label: 'MCP Auto Inference',
+      description: 'Allow transcript-driven MCP tool suggestions during live assist sessions',
+      value: 'false',
+    },
+  ];
+
+  for (const item of defaults) {
+    const existing = database
+      .select()
+      .from(schema.copilotSettings)
+      .where(eq(schema.copilotSettings.key, item.key))
+      .get();
+
+    if (!existing) {
+      database.insert(schema.copilotSettings).values(item).run();
+    }
+  }
+}
+
 export function getDatabase(): ReturnType<typeof drizzle<typeof schema>> {
   if (!db) {
     throw new Error('Database not initialized. Call initDatabase() first.');
@@ -396,26 +480,47 @@ export function closeDatabase(): void {
 
 export function getUserByAccessToken(accessToken: string) {
   const database = getDatabase();
-  return database
+  const hashedAccessToken = hashAccessToken(accessToken);
+  const user = database
     .select()
     .from(schema.users)
-    .where(eq(schema.users.accessToken, accessToken))
+    .where(
+      or(
+        eq(schema.users.accessToken, hashedAccessToken),
+        eq(schema.users.accessToken, accessToken)
+      )
+    )
     .get();
+
+  if (user && user.accessToken !== hashedAccessToken) {
+    database
+      .update(schema.users)
+      .set({ accessToken: hashedAccessToken })
+      .where(eq(schema.users.id, user.id))
+      .run();
+  }
+
+  return hydrateUserSecrets(user, accessToken);
 }
 
 export function createUser(data: schema.NewUser) {
   const database = getDatabase();
-  return database.insert(schema.users).values(data).returning().get();
+  const stored = transformUserWrite(data);
+  const user = database.insert(schema.users).values(stored).returning().get();
+  return hydrateUserSecrets(user, data.accessToken);
 }
 
 export function updateUser(id: number, data: Partial<schema.User>) {
   const database = getDatabase();
-  return database
+  const stored = transformUserWrite(data);
+  const user = database
     .update(schema.users)
-    .set(data)
+    .set(stored)
     .where(eq(schema.users.id, id))
     .returning()
     .get();
+
+  return hydrateUserSecrets(user, data.accessToken);
 }
 
 export function getRecordingById(id: number) {

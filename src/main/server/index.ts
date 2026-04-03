@@ -12,14 +12,19 @@ let server: ReturnType<typeof serve> | null = null;
 
 export function createServer(port: number) {
   const app = new Hono();
+  const allowedOrigins = new Set([
+    'null',
+    'http://127.0.0.1:51730',
+    'http://localhost:51730',
+  ]);
 
   // CORS middleware
   app.use(
     '*',
     cors({
-      origin: '*',
-      allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'x-access-token'],
+      origin: (origin) => (origin && allowedOrigins.has(origin) ? origin : ''),
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowHeaders: ['Content-Type'],
     })
   );
 
@@ -60,6 +65,7 @@ export async function startServer(port: number, maxRetries: number = 10): Promis
         {
           fetch: app.fetch,
           port: attemptPort,
+          hostname: '127.0.0.1',
         },
         (info) => {
           server = serverInstance;

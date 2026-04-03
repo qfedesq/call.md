@@ -98,7 +98,7 @@ const initialState = {
   activeResults: [] as MCPDisplayResult[],
   pendingCalls: new Set<string>(),
   isInitialized: false,
-  autoTriggerEnabled: true,
+  autoTriggerEnabled: false,
   customTriggerKeywords: [] as string[],
   lastError: undefined,
 };
